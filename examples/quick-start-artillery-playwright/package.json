@@ -8,10 +8,14 @@
   },
   "author": "",
   "license": "ISC",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "dependencies": {
     "@playwright/test": "1.44.1",
     "@tracetest/playwright": "0.1.33",
-    "artillery": "2.0.19",
+    "artillery": "2.0.30",
+    "artillery-engine-playwright": "1.27.0",
     "playwright": "1.44.1"
   }
 }

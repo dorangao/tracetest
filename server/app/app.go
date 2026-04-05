@@ -338,8 +338,13 @@ func (app *App) Start(opts ...appOption) error {
 	// use the analytics middleware on complete router
 	router.Use(middleware.AnalyticsMiddleware)
 
+	// public API base URL for OSS (used in /api/version.* and @tracetest/client)
+	router.Use(middleware.PublicAPIEndpoint(app.cfg.ServerPathPrefix()))
+
 	// use the tenant middleware on complete router
 	router.Use(middleware.TenantMiddleware)
+
+	httpServer.RegisterOSSAgentCompatRoutes(router, app.cfg.ServerPathPrefix())
 
 	apiRouter := router.
 		PathPrefix(app.cfg.ServerPathPrefix()).

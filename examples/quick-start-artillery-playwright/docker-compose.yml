@@ -1,50 +1,49 @@
-version: '3.5'
 name: pokeshop
 
 services:
+  # Open-source Tracetest (UI + API on 11633). Trace backend: Jaeger below.
+  tracetest:
+    image: kubeshop/tracetest:${TAG:-latest}
+    # `always` breaks TAG=dev (not on Docker Hub). Use local image when present; refresh Hub images with `docker compose pull tracetest` or TRACETEST_PULL_POLICY=always.
+    pull_policy: ${TRACETEST_PULL_POLICY:-missing}
+    volumes:
+      - ./tracetest-config.yaml:/app/tracetest.yaml
+      - ./tracetest-provision.yaml:/app/provision.yaml
+    command: --provisioning-file /app/provision.yaml
+    ports:
+      - 11633:11633
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    depends_on:
+      postgres:
+        condition: service_healthy
+      otel-collector:
+        condition: service_started
+    healthcheck:
+      test: ['CMD', 'wget', '--spider', 'localhost:11633']
+      interval: 1s
+      timeout: 3s
+      retries: 60
+    environment:
+      TRACETEST_DEV: ${TRACETEST_DEV:-}
+
+  # Artillery + Playwright + @tracetest/playwright (OSS server). Requires TRACETEST_API_TOKEN in .env.
   tracetest-run:
+    profiles: [test]
     build: .
     volumes:
       - ./resources:/app/resources
     environment:
-      TRACETEST_TOKEN: ${TRACETEST_TOKEN}
-      TRACETEST_ENVIRONMENT_ID: ${TRACETEST_ENVIRONMENT_ID}
+      TRACETEST_SERVER_URL: http://tracetest:11633
+      TRACETEST_API_TOKEN: ${TRACETEST_API_TOKEN}
     depends_on:
-      tracetest-agent:
-        condition: service_started
-      tracetest-apply:
-        condition: service_completed_successfully
-    command: npm test
-
-  tracetest-apply:
-    build:
-      dockerfile: Dockerfile.tracetest
-    volumes:
-      - ./resources:/resources
-    environment:
-      TRACETEST_TOKEN: ${TRACETEST_TOKEN}
-      TRACETEST_ENVIRONMENT_ID: ${TRACETEST_ENVIRONMENT_ID}
-    entrypoint:
-      - bash
-      - /resources/apply.sh
-    networks:
-      default: null
-    depends_on:
-      tracetest-agent:
-        condition: service_started
-
-  tracetest-agent:
-    environment:
-      TRACETEST_API_KEY: ${TRACETEST_TOKEN}
-      TRACETEST_ENVIRONMENT_ID: ${TRACETEST_ENVIRONMENT_ID}
-    image: kubeshop/tracetest-agent:latest
-    networks:
-      default: null
-    depends_on:
+      tracetest:
+        condition: service_healthy
       api:
         condition: service_healthy
+    # `api` is only a Docker DNS name; on the host we use localhost (see artillery-playwright.yaml target).
+    command: artillery run -t http://api:8081 resources/artillery-playwright.yaml
 
-  # pokeshop demo services
   postgres:
     image: postgres:14
     ports:
@@ -81,11 +80,25 @@ services:
       timeout: 5s
       retries: 60
 
+  jaeger:
+    image: jaegertracing/all-in-one:1.57
+    restart: unless-stopped
+    environment:
+      COLLECTOR_OTLP_ENABLED: 'true'
+    ports:
+      - 16686:16686
+      - 16685:16685
+    healthcheck:
+      test: ['CMD', 'wget', '--spider', 'localhost:16686']
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.100.0
     restart: unless-stopped
     extra_hosts:
-      - 'host.docker.internal:host-gateway'
+      - host.docker.internal:host-gateway
     ports:
       - 4317:4317
       - 4318:4318
@@ -108,7 +121,7 @@ services:
       RABBITMQ_HOST: queue
       POKE_API_BASE_URL: https://pokeapi.co/api/v2
       COLLECTOR_ENDPOINT: http://otel-collector:4317
-      HTTP_COLLECTOR_ENDPOINT: http://localhost:4318/v1/traces
+      HTTP_COLLECTOR_ENDPOINT: http://otel-collector:4318/v1/traces
       NPM_RUN_COMMAND: api
     healthcheck:
       test: ['CMD', 'wget', '--spider', 'localhost:8081']
@@ -171,13 +184,3 @@ services:
         condition: service_healthy
       queue:
         condition: service_healthy
-
-  jaeger:
-    image: jaegertracing/all-in-one:latest
-    ports:
-      - 16686:16686
-    healthcheck:
-      test: ['CMD', 'wget', '--spider', 'localhost:16686']
-      interval: 1s
-      timeout: 3s
-      retries: 60

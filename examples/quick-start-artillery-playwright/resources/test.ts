@@ -5,7 +5,11 @@ import { config } from 'dotenv';
 
 config();
 
-const { TRACETEST_TOKEN = '', TRACETEST_ENVIRONMENT_ID = '' } = process.env;
+const {
+  // OSS: any value works; server exposes GET /api/tokens/{token}/exchange for @tracetest/client.
+  TRACETEST_API_TOKEN = 'oss-local',
+  TRACETEST_SERVER_URL = 'http://localhost:11633',
+} = process.env;
 
 const definition = `
 type: Test
@@ -33,7 +37,12 @@ spec:
 `;
 
 export async function importPokemon(page: Page) {
-  const tracetest = await Tracetest({ apiToken: TRACETEST_TOKEN, environmentId: TRACETEST_ENVIRONMENT_ID });
+  const tracetest = await Tracetest({
+    apiToken: TRACETEST_API_TOKEN,
+    serverUrl: TRACETEST_SERVER_URL,
+    // OpenAPI lives under /api (e.g. /api/version.json); @tracetest/client concatenates basePath + "/version.json".
+    serverPath: '/api',
+  });
   const title = 'Artillery Playwright - Import Pokemon';
   const pokemonId = Math.floor(Math.random() * 101).toString();
   await page.goto('/');

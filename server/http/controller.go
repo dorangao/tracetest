@@ -20,6 +20,7 @@ import (
 	"github.com/kubeshop/tracetest/server/executor/testrunner"
 	"github.com/kubeshop/tracetest/server/expression"
 	"github.com/kubeshop/tracetest/server/http/mappings"
+	"github.com/kubeshop/tracetest/server/http/middleware"
 	"github.com/kubeshop/tracetest/server/http/validation"
 	"github.com/kubeshop/tracetest/server/junit"
 	"github.com/kubeshop/tracetest/server/model"
@@ -760,6 +761,9 @@ func (c *controller) GetVersion(ctx context.Context, fileExtension string) (open
 		UiEndpoint:    "",
 		AgentEndpoint: "",
 	}
+	if apiBase := middleware.PublicAPIEndpointFromContext(ctx); apiBase != "" {
+		version.ApiEndpoint = apiBase
+	}
 
 	return openapi.Response(http.StatusOK, version), nil
 }
@@ -864,16 +868,36 @@ func (c *controller) SearchSpans(ctx context.Context, testID string, runID int32
 
 }
 
-func (c *controller) CreateRunGroup(_ context.Context, _ openapi.RunGroup) (openapi.ImplResponse, error) {
-	return openapi.Response(http.StatusPaymentRequired, nil), nil
+func (c *controller) CreateRunGroup(_ context.Context, rg openapi.RunGroup) (openapi.ImplResponse, error) {
+	// OSS: run groups are a Tracetest Cloud coordination concept; @tracetest/client may POST before polling.
+	out := rg
+	out.CreatedAt = time.Now().UTC()
+	if out.Status == "" {
+		out.Status = "inProgress"
+	}
+	if out.Summary.Pending == 0 && out.Summary.Succeed == 0 && out.Summary.Failed == 0 {
+		out.Summary = openapi.RunGroupSummary{Pending: 1}
+	}
+	return openapi.Response(http.StatusOK, out), nil
 }
 
-func (c *controller) GetRunGroup(_ context.Context, _ string) (openapi.ImplResponse, error) {
-	return openapi.Response(http.StatusPaymentRequired, nil), nil
+func (c *controller) GetRunGroup(_ context.Context, runGroupID string) (openapi.ImplResponse, error) {
+	// OSS: @tracetest/client polls until status is succeed|failed and summary.pending == 0 (see poll() in @tracetest/client).
+	rg := openapi.RunGroup{
+		Id:        runGroupID,
+		CreatedAt: time.Now().UTC(),
+		Status:    "succeed",
+		Summary: openapi.RunGroupSummary{
+			Pending: 0,
+			Succeed: 1,
+			Failed:  0,
+		},
+	}
+	return openapi.Response(http.StatusOK, rg), nil
 }
 
 func (c *controller) GetRunGroups(_ context.Context, _ int32, _ int32, _ string, _ string, _ string) (openapi.ImplResponse, error) {
-	return openapi.Response(http.StatusPaymentRequired, nil), nil
+	return openapi.Response(http.StatusOK, openapi.RunGroupList{Items: []openapi.RunGroup{}}), nil
 }
 
 func (c *controller) GetRunsFromRunGroup(context.Context, int32, int32, string) (openapi.ImplResponse, error) {

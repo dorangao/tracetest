@@ -5,9 +5,17 @@ GORELEASER_VERSION=2.0.1-pro
 
 PROJECT_ROOT=${PWD}
 
-CURRENT_GORELEASER_VERSION := $(shell goreleaser --version | head -n 9 | tail -n 1 |  tr -s ' ' | cut -d' ' -f2-)
+CURRENT_GORELEASER_VERSION := $(shell command -v goreleaser >/dev/null 2>&1 && goreleaser --version 2>/dev/null | head -n 9 | tail -n 1 | tr -s ' ' | cut -d' ' -f2-)
 goreleaser-version:
-ifneq "$(CURRENT_GORELEASER_VERSION)" "$(GORELEASER_VERSION)"
+ifeq ($(shell command -v goreleaser >/dev/null 2>&1 && echo ok),)
+	@printf "\033[0;31m goreleaser not found on PATH.\033[0m\n\n"
+	@printf "\033[0;31m Install GoReleaser Pro $(GORELEASER_VERSION) (matches CI). Release:\033[0m\n"
+	@printf "\033[0;33m  https://github.com/goreleaser/goreleaser-pro/releases/tag/v$(GORELEASER_VERSION)\033[0m\n"
+	@printf "\033[0;31m Example (Apple Silicon; then verify with goreleaser --version):\033[0m\n"
+	@printf "\033[0;33m  curl -sSL https://github.com/goreleaser/goreleaser-pro/releases/download/v$(GORELEASER_VERSION)/goreleaser-pro_Darwin_arm64.tar.gz | tar -xz && sudo mv goreleaser /usr/local/bin/\033[0m\n\n"
+	@printf "\033[0;31m Intel Mac: goreleaser-pro_Darwin_x86_64.tar.gz. No licence needed for local snapshot builds.\033[0m\n"
+	@printf "\033[0;33m https://goreleaser.com/install/ \033[0m\n\n"
+else ifneq "$(CURRENT_GORELEASER_VERSION)" "$(GORELEASER_VERSION)"
 	@printf "\033[0;31m Bad goreleaser version $(CURRENT_GORELEASER_VERSION), please install $(GORELEASER_VERSION)\033[0m\n\n"
 	@printf "\033[0;31m Tracetest requires goreleaser pro installed (licence not necessary for local builds)\033[0m\n\n"
 	@printf "\033[0;33m See https://goreleaser.com/install/ \033[0m\n\n"
